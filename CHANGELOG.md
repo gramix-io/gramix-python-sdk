@@ -2,6 +2,17 @@
 
 All notable changes to this package will be documented here.
 
+## 1.1.0 - 2026-11-09
+
+- Add Telegram Ads top-ups: `check_advertisement` (`POST /purchase/advertisement/check`)
+  and `purchase_advertisement` (`POST /purchase/advertisement`).
+- Validate 64-character ads account IDs, preserving case, and integer GRAM
+  amounts from 1 to 10,000 paid in `gram` or `usdt`.
+- Add `AdvertisementCheckResult` and the `ADVERTISEMENT_AMOUNT_BELOW_MINIMUM_TWENTY`
+  check code constant.
+- Accept order and webhook type `advertisement` and validate
+  `extraData.quantityGrams` as an integer.
+
 ## 1.0.0 - 2026-09-25
 
 - Publish under MIT with metadata for gramix-io/gramix-python-sdk.

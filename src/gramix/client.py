@@ -14,11 +14,13 @@ from ._validation import (
     ORDER_TYPES,
     PROCESSING_STATUSES,
     UUID_RE,
+    is_ads_account_id,
     is_iso_timestamp,
 )
 from ._version import __version__
 from .errors import ApiError, InvalidResponseError, TransportError
 from .types import (
+    AdvertisementCheckResult,
     DepositDetails,
     Order,
     OrderList,
@@ -164,6 +166,72 @@ class GramixClient:
                 "recipientName": recipient_name,
                 "paymentCurrency": payment_currency,
                 "gram": gram,
+            },
+            idempotency_key=idempotency_key,
+        )
+        return self._validate_purchase_response(data, status)
+
+    def check_advertisement(
+        self,
+        ads_account_id: str,
+        amount: int,
+    ) -> AdvertisementCheckResult:
+        """Check whether a Telegram Ads account can be topped up with ``amount`` GRAM.
+
+        This creates no order and charges nothing. Call it before every
+        advertisement purchase and purchase only when ``isValid`` is true.
+        """
+        self._validate_ads_account_id(ads_account_id)
+        self._validate_advertisement_amount(amount)
+
+        data, status = self._request(
+            "POST",
+            "/purchase/advertisement/check",
+            body={"adsAccountId": ads_account_id, "amount": amount},
+        )
+        context = "advertisement check"
+        if not isinstance(data.get("isValid"), bool):
+            raise self._invalid_data(context, "isValid must be a boolean", status, data)
+        self._require_string(data, "message", context, status)
+        # Optional fields may come back as null from upstream; treat null as absent.
+        data = {
+            key: value
+            for key, value in data.items()
+            if not (key in ("minAmount", "code") and value is None)
+        }
+        if "minAmount" in data and (
+            isinstance(data["minAmount"], bool)
+            or not isinstance(data["minAmount"], int)
+        ):
+            raise self._invalid_data(
+                context, "minAmount must be an integer", status, data
+            )
+        if "code" in data and not isinstance(data["code"], str):
+            raise self._invalid_data(context, "code must be a string", status, data)
+        return cast(AdvertisementCheckResult, data)
+
+    def purchase_advertisement(
+        self,
+        ads_account_id: str,
+        payment_currency: PaymentCurrency,
+        amount: int,
+        idempotency_key: str,
+    ) -> PurchaseResponse:
+        """Top up a Telegram Ads account with an integer GRAM amount.
+
+        Run ``check_advertisement`` first and purchase only when it is valid.
+        """
+        self._validate_ads_account_id(ads_account_id)
+        self._validate_payment(payment_currency, idempotency_key)
+        self._validate_advertisement_amount(amount)
+
+        data, status = self._request(
+            "POST",
+            "/purchase/advertisement",
+            body={
+                "adsAccountId": ads_account_id,
+                "paymentCurrency": payment_currency,
+                "amount": amount,
             },
             idempotency_key=idempotency_key,
         )
@@ -323,8 +391,9 @@ class GramixClient:
             )
         return data, status
 
-    @staticmethod
+    @classmethod
     def _validate_purchase(
+        cls,
         recipient_name: str,
         payment_currency: str,
         idempotency_key: str,
@@ -337,6 +406,10 @@ class GramixClient:
                 "contain 5–32 lowercase Latin letters, digits, or underscores, "
                 "without @."
             )
+        cls._validate_payment(payment_currency, idempotency_key)
+
+    @staticmethod
+    def _validate_payment(payment_currency: str, idempotency_key: str) -> None:
         if payment_currency not in ("gram", "usdt"):
             raise ValueError('Payment currency must be "gram" or "usdt".')
         if not isinstance(idempotency_key, str) or not _IDEMPOTENCY_RE.fullmatch(
@@ -345,6 +418,25 @@ class GramixClient:
             raise ValueError(
                 "Idempotency key must contain 8–64 Latin letters, digits, "
                 "underscores, or hyphens."
+            )
+
+    @staticmethod
+    def _validate_ads_account_id(ads_account_id: str) -> None:
+        if not is_ads_account_id(ads_account_id):
+            raise ValueError(
+                "Ads account ID must contain exactly 64 Latin letters, digits, "
+                "underscores, or hyphens, without nine identical characters in a row."
+            )
+
+    @staticmethod
+    def _validate_advertisement_amount(amount: int) -> None:
+        if (
+            isinstance(amount, bool)
+            or not isinstance(amount, int)
+            or not 1 <= amount <= 10_000
+        ):
+            raise ValueError(
+                "Advertisement amount must be an integer between 1 and 10,000 GRAM."
             )
 
     @staticmethod
@@ -431,7 +523,7 @@ class GramixClient:
                 "order", "extraData must be an object or null", status, order
             )
         if isinstance(extra_data, dict):
-            for field in ("quantityStars", "quantityCoins"):
+            for field in ("quantityStars", "quantityCoins", "quantityGrams"):
                 if field in extra_data and (
                     isinstance(extra_data[field], bool)
                     or not isinstance(extra_data[field], int)

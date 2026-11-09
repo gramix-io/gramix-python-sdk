@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from unittest.mock import patch
 
-from test_client import sample_order
+from test_client import ADS_ACCOUNT_ID, sample_order
 
 from gramix import GramixClient
 
@@ -98,6 +98,31 @@ class HttpContractTests(unittest.TestCase):
                 purchase,
             ),
             (
+                lambda: client.check_advertisement(ADS_ACCOUNT_ID, 20),
+                "POST",
+                "/purchase/advertisement/check",
+                {"adsAccountId": ADS_ACCOUNT_ID, "amount": 20},
+                {
+                    "isValid": False,
+                    "message": "Minimum top-up amount is 20 GRAM",
+                    "minAmount": 20,
+                    "code": "ADVERTISEMENT_AMOUNT_BELOW_MINIMUM_TWENTY",
+                },
+            ),
+            (
+                lambda: client.purchase_advertisement(
+                    ADS_ACCOUNT_ID, "usdt", 20, "contract_key_001"
+                ),
+                "POST",
+                "/purchase/advertisement",
+                {
+                    "adsAccountId": ADS_ACCOUNT_ID,
+                    "paymentCurrency": "usdt",
+                    "amount": 20,
+                },
+                purchase,
+            ),
+            (
                 lambda: client.list_orders(limit=1, offset=10),
                 "GET",
                 "/orders?limit=1&offset=10",
@@ -151,5 +176,11 @@ class HttpContractTests(unittest.TestCase):
                         self.assertNotIn("idempotency-key", headers)
                     else:
                         self.assertEqual(headers["content-type"], "application/json")
-                        self.assertEqual(headers["idempotency-key"], "contract_key_001")
                         self.assertEqual(json.loads(raw_body), body)
+                        # Checks create no order, so they carry no idempotency key.
+                        if path.endswith("/check"):
+                            self.assertNotIn("idempotency-key", headers)
+                        else:
+                            self.assertEqual(
+                                headers["idempotency-key"], "contract_key_001"
+                            )

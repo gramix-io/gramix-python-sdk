@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal, NotRequired, TypedDict
+from typing import Final, Literal, NotRequired, TypedDict
 
 PaymentCurrency = Literal["gram", "usdt"]
 OrderStatus = Literal["created", "processing", "completed", "failed", "canceled"]
@@ -10,6 +10,7 @@ OrderType = Literal[
     "premium_3_month",
     "premium_6_month",
     "premium_12_month",
+    "advertisement",
 ]
 ProcessingStatus = Literal[
     "pending_processing",
@@ -19,6 +20,11 @@ ProcessingStatus = Literal[
     "failure_fragment_purchase",
     "retrying_fragment_purchase",
 ]
+
+# Known ``code`` returned by an advertisement check; other codes may also occur.
+ADVERTISEMENT_AMOUNT_BELOW_MINIMUM_TWENTY: Final = (
+    "ADVERTISEMENT_AMOUNT_BELOW_MINIMUM_TWENTY"
+)
 
 
 class WalletBalance(TypedDict):
@@ -37,9 +43,19 @@ class PurchaseResponse(TypedDict):
     idempotencyKey: str
 
 
+class AdvertisementCheckResult(TypedDict):
+    """Result of a Telegram Ads top-up check; ``code`` is an open string."""
+
+    isValid: bool
+    message: str
+    minAmount: NotRequired[int]
+    code: NotRequired[str]
+
+
 class ExtraData(TypedDict):
     quantityStars: NotRequired[int]
     quantityCoins: NotRequired[int]
+    quantityGrams: NotRequired[int]
 
 
 class Order(TypedDict):
@@ -50,6 +66,7 @@ class Order(TypedDict):
     amount: str
     status: OrderStatus
     processingStatus: ProcessingStatus
+    # Telegram username, or the Telegram Ads account ID for advertisement orders.
     recipientName: str
     extraData: ExtraData | None
     transactionHash: str | None

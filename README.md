@@ -73,14 +73,17 @@ All paths below are relative to `https://api.gramix.io/api/v1`.
 | `purchase_stars(recipient_name, payment_currency, stars, idempotency_key)` | `POST /purchase/stars` | 50–1,000,000 integer Stars; `gram` or `usdt` |
 | `purchase_premium(recipient_name, payment_currency, duration, idempotency_key)` | `POST /purchase/premium/{duration}` | 3, 6, or 12 integer months; `gram` or `usdt` |
 | `purchase_gram(recipient_name, payment_currency, gram, idempotency_key)` | `POST /purchase/gram` | 1–10,000 integer GRAM; payment currency `gram` |
+| `check_advertisement(ads_account_id, amount)` | `POST /purchase/advertisement/check` | `isValid`, `message`, optional `minAmount` and `code`; no order or charge |
+| `purchase_advertisement(ads_account_id, payment_currency, amount, idempotency_key)` | `POST /purchase/advertisement` | 1–10,000 integer GRAM Telegram Ads top-up; `gram` or `usdt` |
 | `list_orders(limit=20, offset=0)` | `GET /orders` | `data`, `total`, `limit`, `offset`; limit 1–100 |
 | `get_order(order_id)` | `GET /orders/{id}` | One order by UUID |
 
 Python arguments use `snake_case`; the client sends the API's `camelCase` JSON
 fields. Returned values are typed dictionaries retaining the original API keys.
 GET requests and deposit requests have no JSON body. Purchase requests carry
-`Content-Type: application/json` and `idempotency-key`; every request includes
-`x-api-key` and `Accept: application/json`.
+`Content-Type: application/json` and `idempotency-key`; the advertisement check
+sends a JSON body without `idempotency-key`. Every request includes `x-api-key`
+and `Accept: application/json`.
 
 Recipients use lowercase Telegram usernames without `@`. Idempotency keys
 contain 8–64 ASCII letters, digits, underscores, or hyphens.
@@ -98,6 +101,47 @@ available_usdt = Decimal(balance["usdt"])
 Balances and amounts must be decimal strings with four fractional digits.
 Order and webhook timestamps are validated as ISO 8601 datetimes and retained
 as strings. Unknown response fields are retained for forward compatibility.
+
+## Telegram Ads top-up
+
+Advertisement purchases add GRAM to a Telegram Ads account. Instead of a
+recipient name they take the 64-character ads account ID: open "Add funds on
+Fragment" in Telegram Ads and copy the value after `account=` in the link. The
+ID is case-sensitive and sent unchanged; it contains only ASCII letters, digits,
+underscores, or hyphens. Amounts are integer GRAM from 1 to 10,000, paid from
+the `gram` or `usdt` balance.
+
+Call `check_advertisement` before every advertisement purchase and purchase
+only when `isValid` is true. The check creates no order and charges nothing.
+
+```python
+import uuid
+from gramix import ADVERTISEMENT_AMOUNT_BELOW_MINIMUM_TWENTY
+
+ads_account_id = "0a30XEfiw4DJ3GUCaVpgcQr71-_zjpIVzevDuJ9DCB6kCEwof3pVjNXEmlUoOECl"
+
+check = client.check_advertisement(ads_account_id=ads_account_id, amount=20)
+if check["isValid"]:
+    top_up = client.purchase_advertisement(
+        ads_account_id=ads_account_id,
+        payment_currency="gram",
+        amount=20,
+        idempotency_key=uuid.uuid4().hex,
+    )
+elif check.get("code") == ADVERTISEMENT_AMOUNT_BELOW_MINIMUM_TWENTY:
+    print(f"Top up at least {check.get('minAmount')} GRAM")
+else:
+    print(check["message"])
+```
+
+A check result looks like `{"isValid": True, "message": "OK", "minAmount": 20}`.
+`minAmount` and `code` may be absent; other `code` values may appear and are
+returned unchanged. The purchase returns the same `orderId`, `status`, and
+`idempotencyKey` as other purchases.
+
+Advertisement orders and webhooks have type `advertisement`. Their
+`recipientName` holds the ads account ID rather than a Telegram username, and
+`extraData` contains `quantityGrams`.
 
 ## Pagination
 
@@ -188,11 +232,11 @@ and macOS, and checks typing, lint, formatting, and distributable artifacts.
 
 Update `src/gramix/_version.py` and `CHANGELOG.md`, then push the commit to
 `main`. Once CI passes, create and push a matching version tag (for example,
-`v1.0.0`):
+`v1.1.0`):
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 The tag workflow checks the package version and runs the full CI matrix. If all

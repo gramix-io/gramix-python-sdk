@@ -41,7 +41,11 @@ def parse_webhook_event(payload: Mapping[str, Any]) -> WebhookEvent:
     if not UUID_RE.fullmatch(payload["orderId"]):
         raise ValueError("Webhook orderId must be a valid UUID.")
     event_type = payload["type"]
-    if event_type not in ("stars", "gram") and not event_type.startswith("premium_"):
+    if event_type not in (
+        "stars",
+        "gram",
+        "advertisement",
+    ) and not event_type.startswith("premium_"):
         raise ValueError("Webhook type is not recognized.")
     if payload["currency"] not in ("gram", "usd"):
         raise ValueError("Webhook currency is not recognized.")

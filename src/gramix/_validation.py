@@ -15,6 +15,18 @@ ORDER_STATUSES = frozenset(get_args(OrderStatus))
 ORDER_TYPES = frozenset(get_args(OrderType))
 PROCESSING_STATUSES = frozenset(get_args(ProcessingStatus))
 MONEY_RE = re.compile(r"-?[0-9]+\.[0-9]{4}")
+ADS_ACCOUNT_ID_RE = re.compile(r"[A-Za-z0-9_-]{64}")
+# The API rejects IDs with nine or more identical consecutive characters.
+_REPEATED_RUN_RE = re.compile(r"(.)\1{8}")
+
+
+def is_ads_account_id(value: object) -> bool:
+    """Accept a 64-character Telegram Ads account ID, preserving its case."""
+    return (
+        isinstance(value, str)
+        and ADS_ACCOUNT_ID_RE.fullmatch(value) is not None
+        and _REPEATED_RUN_RE.search(value) is None
+    )
 
 
 def is_iso_timestamp(value: str) -> bool:
