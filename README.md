@@ -212,6 +212,15 @@ a trusted HTTP(S) endpoint. Custom transports implement
 `Callable[[Request, float], tuple[int, bytes]]` and are responsible for redirect
 policy, response cleanup, and wrapping network errors in `TransportError`.
 
+## Runtime security
+
+The SDK relies on Python and its configured trust store for TLS certificate
+verification. Keep Python on the latest security release of your version line.
+Use at least 3.11.18, 3.12.16, 3.13.18, or 3.14.10: older releases may trust the
+eMudhra intermediate certificates
+[compromised in October 2026](https://discuss.python.org/t/109576), which lets an
+attacker on the network intercept requests and the API key.
+
 ## Development
 
 ```bash
@@ -242,6 +251,9 @@ git push origin v1.1.0
 The tag workflow checks the package version and runs the full CI matrix. If all
 jobs pass, it publishes a GitHub Release with the wheel and source distribution
 attached. A failed job does not publish a release. This does not upload to PyPI.
+
+To upload an existing tag to PyPI, run the `Publish to PyPI` workflow manually
+from `main` with that tag and approve the `pypi` environment if prompted.
 
 ## License
 

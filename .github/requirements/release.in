@@ -1,0 +1,5 @@
+# Tools for publish-pypi.yml. Regenerate release.txt after editing:
+# uv pip compile --universal --python-version 3.14 --generate-hashes .github/requirements/release.in -o .github/requirements/release.txt
+build>=1.5,<2
+setuptools>=77
+twine>=7,<8
